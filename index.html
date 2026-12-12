@@ -318,116 +318,157 @@
   <div id="yzu-comment-list" class="yzu-comment-list"></div>
 </section>
 
-<script id="yzu-danmaku-comment-script">
-  (() => {
-    const STORAGE_KEY = "yzu_campus_danmaku_comments_v1";
-    const colors = ["#ffffff", "#f1c40f", "#2ecc71", "#00d2d3", "#ff9ff3"];
-    const defaults = [
-      { id: 1, author: "二館探險家", text: "八角形建築超有辨識度，每次來都想逛逛！", time: "剛剛", likes: 12, liked: false },
-      { id: 2, author: "元智同學", text: "像素風地圖配彈幕太好玩了吧！", time: "5 分鐘前", likes: 8, liked: false }
-    ];
+<script type="module" id="yzu-danmaku-comment-script">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
+  import {
+    getFirestore, collection, doc, addDoc, updateDoc, increment,
+    serverTimestamp, query, orderBy, limit, onSnapshot
+  } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
 
-    // 自動把彈幕圖層塞進地圖容器內，不需手動改原本的 HTML 結構
-    const mapContainer = document.querySelector(".map-container") || document.querySelector(".map-wrapper") || document.body;
-    let danmakuLayer = document.getElementById("danmaku-layer");
-    if (!danmakuLayer) {
-      danmakuLayer = document.createElement("div");
-      danmakuLayer.id = "danmaku-layer";
-      danmakuLayer.className = "danmaku-layer";
-      mapContainer.appendChild(danmakuLayer);
-    }
+  // ★★★ 把這一整段換成 Firebase 主控台給你的設定 ★★★
+  const firebaseConfig = {
+    apiKey: "請貼上",
+    authDomain: "請貼上",
+    projectId: "請貼上",
+    appId: "請貼上"
+  };
 
-    const form = document.getElementById("yzu-comment-form");
-    const nickInput = document.getElementById("yzu-nick-input");
-    const msgInput = document.getElementById("yzu-msg-input");
-    const listEl = document.getElementById("yzu-comment-list");
-    const totalEl = document.getElementById("yzu-comment-total");
+  const colors = ["#ffffff", "#f1c40f", "#2ecc71", "#00d2d3", "#ff9ff3"];
+  const LIKED_KEY = "yzu_liked_comments"; // 記住「這台瀏覽器」按過哪些讚
 
-    let items = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null") || defaults;
+  const form = document.getElementById("yzu-comment-form");
+  const nickInput = document.getElementById("yzu-nick-input");
+  const msgInput = document.getElementById("yzu-msg-input");
+  const listEl = document.getElementById("yzu-comment-list");
+  const totalEl = document.getElementById("yzu-comment-total");
 
-    function escapeText(str) {
-      return String(str).replace(/[&<>'"]/g, (ch) => ({
-        "&": "&amp;",
-        "<": "&lt;",
-        ">": "&gt;",
-        "'": "&#39;",
-        '"': "&quot;"
-      }[ch]));
-    }
+  const danmakuLayer = document.createElement("div");
+  danmakuLayer.className = "danmaku-layer";
+  document.querySelector(".map-container").appendChild(danmakuLayer);
 
-    function shootDanmaku(text) {
-      const el = document.createElement("div");
-      el.className = "danmaku-item";
-      el.textContent = text;
-      el.style.top = `${Math.floor(Math.random() * 68) + 8}%`;
-      el.style.color = colors[Math.floor(Math.random() * colors.length)];
-      danmakuLayer.appendChild(el);
-      el.addEventListener("animationend", () => el.remove());
-    }
+  function shootDanmaku(text) {
+    const el = document.createElement("div");
+    el.className = "danmaku-item";
+    el.textContent = text;
+    el.style.top = `${Math.floor(Math.random() * 68) + 8}%`;
+    el.style.color = colors[Math.floor(Math.random() * colors.length)];
+    danmakuLayer.appendChild(el);
+    el.addEventListener("animationend", () => el.remove());
+  }
 
-    function save() {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
-    }
+  function escapeText(str) {
+    return String(str).replace(/[&<>'"]/g, (ch) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;"
+    }[ch]));
+  }
 
-    function render() {
-      totalEl.textContent = items.length;
-      listEl.innerHTML = items.map((item) => {
-        const initial = escapeText((item.author || "元").trim().charAt(0).toUpperCase());
-        return `
-          <article class="yzu-comment-card">
-            <div class="yzu-comment-avatar">${initial}</div>
-            <div class="yzu-comment-body">
-              <div class="yzu-comment-meta">
-                <span class="yzu-comment-author">${escapeText(item.author)}</span>
-                <span class="yzu-comment-time">${escapeText(item.time)}</span>
-              </div>
-              <div class="yzu-comment-text">${escapeText(item.text)}</div>
-              <button type="button" class="yzu-like-btn ${item.liked ? "is-liked" : ""}" data-like-id="${item.id}">
-                👍 <span>${item.likes}</span>
-              </button>
-            </div>
-          </article>
-        `;
-      }).join("");
+  let liked = new Set();
+  try { liked = new Set(JSON.parse(localStorage.getItem(LIKED_KEY) || "[]")); } catch {}
+  function saveLiked() {
+    try { localStorage.setItem(LIKED_KEY, JSON.stringify([...liked])); } catch {}
+  }
 
-      listEl.querySelectorAll("[data-like-id]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          const id = Number(btn.getAttribute("data-like-id"));
-          items = items.map((c) => c.id === id
-            ? { ...c, liked: !c.liked, likes: c.liked ? c.likes - 1 : c.likes + 1 }
-            : c
-          );
-          save();
-          render();
+  let items = [];
+
+  function render() {
+    totalEl.textContent = items.length;
+    listEl.innerHTML = items.map((item) => `
+      <article class="yzu-comment-card">
+        <div class="yzu-comment-avatar">${escapeText(Array.from(item.author)[0] || "元")}</div>
+        <div class="yzu-comment-body">
+          <div class="yzu-comment-meta">
+            <span class="yzu-comment-author">${escapeText(item.author)}</span>
+            <span class="yzu-comment-time" data-time="${item.createdAt}">${formatRelativeTime(item.createdAt)}</span>
+          </div>
+          <div class="yzu-comment-text">${escapeText(item.text)}</div>
+          <button type="button" class="yzu-like-btn ${liked.has(item.id) ? "is-liked" : ""}" data-like-id="${item.id}">
+            👍 <span>${item.likes}</span>
+          </button>
+        </div>
+      </article>
+    `).join("");
+  }
+
+  // 時間每 30 秒更新一次（formatRelativeTime 在 script.js 裡）
+  setInterval(() => {
+    listEl.querySelectorAll("[data-time]").forEach((el) => {
+      el.textContent = formatRelativeTime(Number(el.dataset.time));
+    });
+  }, 30000);
+
+  if (firebaseConfig.apiKey === "請貼上") {
+    listEl.textContent = "留言板尚未設定 Firebase。";
+    form.addEventListener("submit", (e) => e.preventDefault());
+  } else {
+    const db = getFirestore(initializeApp(firebaseConfig));
+    const commentsRef = collection(db, "comments");
+    let firstLoad = true;
+
+    // 即時監聽：任何人留言或按讚，所有人的畫面都會自動更新
+    onSnapshot(
+      query(commentsRef, orderBy("createdAt", "desc"), limit(100)),
+      (snapshot) => {
+        items = snapshot.docs.map((d) => {
+          const data = d.data({ serverTimestamps: "estimate" });
+          return {
+            id: d.id,
+            author: data.author,
+            text: data.text,
+            likes: data.likes,
+            createdAt: data.createdAt.toMillis()
+          };
         });
-      });
-    }
+        render();
 
-    form.addEventListener("submit", (e) => {
+        if (firstLoad) {
+          firstLoad = false;
+          if (items[0]) shootDanmaku(items[0].text);
+        } else {
+          // 新留言飛過地圖（包含別人發的）
+          snapshot.docChanges().forEach((change) => {
+            if (change.type === "added") shootDanmaku(change.doc.data().text);
+          });
+        }
+      },
+      (error) => {
+        console.error(error);
+        listEl.textContent = "留言載入失敗，請稍後再試。";
+      }
+    );
+
+    form.addEventListener("submit", async (e) => {
       e.preventDefault();
       const text = msgInput.value.trim();
       if (!text) return;
       const author = nickInput.value.trim() || "元智路人";
-
-      shootDanmaku(text);
-      items.unshift({
-        id: Date.now(),
-        author,
-        text,
-        time: "剛剛",
-        likes: 0,
-        liked: false
-      });
-      save();
-      render();
       msgInput.value = "";
+      try {
+        await addDoc(commentsRef, { author, text, likes: 0, createdAt: serverTimestamp() });
+      } catch (error) {
+        console.error(error);
+        msgInput.value = text;
+        alert("留言送出失敗");
+      }
     });
 
-    render();
-    if (items[0]) {
-      setTimeout(() => shootDanmaku(items[0].text), 600);
-    }
-  })();
+    listEl.addEventListener("click", async (e) => {
+      const btn = e.target.closest("[data-like-id]");
+      if (!btn) return;
+      const id = btn.dataset.likeId;
+      const wasLiked = liked.has(id);
+      wasLiked ? liked.delete(id) : liked.add(id);
+      saveLiked();
+      try {
+        // increment：多人同時按讚也不會互相蓋掉
+        await updateDoc(doc(db, "comments", id), { likes: increment(wasLiked ? -1 : 1) });
+      } catch (error) {
+        console.error(error);
+        wasLiked ? liked.add(id) : liked.delete(id);
+        saveLiked();
+        render();
+      }
+    });
+  }
 </script>
 
 
