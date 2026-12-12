@@ -440,14 +440,14 @@
 <script id="yzu-modal-link-addon">
   (() => {
     const links = {
-      "元智一館": "/event/teacher3.html",
-      "元智二館": "/event/teacher4.html",
-      "元智三館": "/event/teacher6.html",
-      "元智五館": "/event/teacher1.html",
-      "元智六館": "/event/money.html",
-      "元智七館": "/event/teacher2.html",
-      "學生宿舍區": "/event/fire.html",
-      "體育館": "/event/teacher5.html",
+      "元智一館": "event/teacher3.html",
+      "元智二館": "event/teacher4.html",
+      "元智三館": "event/teacher6.html",
+      "元智五館": "event/teacher1.html",
+      "元智六館": "event/money.html",
+      "元智七館": "event/teacher2.html",
+      "學生宿舍區": "event/fire.html",
+      "體育館": "event/teacher5.html",
 
     };
 
@@ -489,4 +489,133 @@
   })();
 </script>
   
+<!-- 背景音樂開關：請把音樂檔放在 music/bgm.mp3 -->
+<audio id="bgm" src="music/bgm.mp3" loop></audio>
+
+<style>
+  .music-switch {
+    position: fixed;
+    right: 16px;
+    bottom: 16px;
+    z-index: 90;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 12px;
+    background: #1e272e;
+    border: 3px solid #fff;
+    box-shadow: 3px 3px 0 #000;
+    font-size: 14px;
+    cursor: pointer;
+    user-select: none;
+  }
+  /* 隱藏原本的勾選框，但保留鍵盤操作 */
+  .music-switch input {
+    position: absolute;
+    opacity: 0;
+    width: 1px;
+    height: 1px;
+  }
+  .music-switch .track {
+    position: relative;
+    width: 48px;
+    height: 24px;
+    background: #7f8fa6;
+    border: 3px solid #000;
+  }
+  .music-switch .track::after {
+    content: "";
+    position: absolute;
+    top: 1px;
+    left: 1px;
+    width: 16px;
+    height: 16px;
+    background: #fff;
+    transition: transform 0.2s steps(4);
+  }
+  .music-switch input:checked + .track { background: #2ecc71; }
+  .music-switch input:checked + .track::after { transform: translateX(24px); }
+  .music-switch input:focus-visible + .track { outline: 3px solid #f1c40f; }
+</style>
+
+<label class="music-volume">
+  <span>音量</span>
+  <input id="music-volume" type="range" min="0" max="100" value="40">
+</label>
+
+<style>
+  .music-volume {
+    position: fixed;
+    right: 16px;
+    bottom: 74px;
+    z-index: 90;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    background: #1e272e;
+    border: 3px solid #fff;
+    box-shadow: 3px 3px 0 #000;
+    font-size: 14px;
+  }
+  .music-volume input { width: 100px; accent-color: #2ecc71; }
+</style>
+
+<label class="music-switch">
+  <span>♪ 音樂</span>
+  <input id="music-toggle" type="checkbox" role="switch" autocomplete="off">
+  <span class="track"></span>
+</label>
+
+<script>
+  (() => {
+    const bgm = document.getElementById("bgm");
+    const toggle = document.getElementById("music-toggle");
+    // 音量拉桿：會記住上次的設定，NPC 頁面也共用
+    const slider = document.getElementById("music-volume");
+    try { slider.value = localStorage.getItem("yzu_bgm_volume") ?? 40; } catch {}
+    bgm.volume = slider.value / 100;
+    bgm.muted = Number(slider.value) === 0; // 拉到 0 直接靜音
+    slider.addEventListener("input", () => {
+      bgm.volume = slider.value / 100;
+      bgm.muted = Number(slider.value) === 0;
+      try { localStorage.setItem("yzu_bgm_volume", slider.value); } catch {}
+    });
+
+    toggle.addEventListener("change", () => {
+      if (toggle.checked) bgm.play().catch(() => toggle.checked = false); // 播不出來就跳回關閉
+      else bgm.pause();
+    });
+    // 記住開關狀態和播放進度，從 NPC 頁面回來時接著播
+    toggle.addEventListener("change", () => {
+      try { sessionStorage.setItem("yzu_bgm_on", toggle.checked ? "1" : "0"); } catch {}
+    });
+    window.addEventListener("pagehide", () => {
+      try { sessionStorage.setItem("yzu_bgm_time", bgm.currentTime); } catch {}
+    });
+
+    function resume() {
+      let on = false;
+      try { on = sessionStorage.getItem("yzu_bgm_on") === "1"; } catch {}
+      if (!on) return;
+      toggle.checked = true;
+      bgm.play().catch(() => {
+        // 瀏覽器擋下自動播放時，改成點一下畫面就開始
+        document.addEventListener("click", () => {
+          if (toggle.checked) bgm.play().catch(() => {});
+        }, { once: true });
+      });
+    }
+
+    try { bgm.currentTime = Number(sessionStorage.getItem("yzu_bgm_time")) || 0; } catch {}
+    resume();
+    // 按瀏覽器「上一頁」回來時也要接著播
+    window.addEventListener("pageshow", (e) => { if (e.persisted) resume(); });
+
+    bgm.addEventListener("play", () => toggle.checked = true);
+    bgm.addEventListener("pause", () => toggle.checked = false);
+  })();
+</script>
+
 </body>
+</html>
