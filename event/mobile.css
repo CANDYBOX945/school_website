@@ -1,0 +1,70 @@
+/* 手機直式畫面專用版面，電腦版不受影響 */
+@media (max-width: 600px) and (orientation: portrait) {
+  body {
+    align-items: flex-start;
+    padding: 12px 12px 80px; /* 下方留給音量和聲音按鈕 */
+  }
+
+  /* 取消 4:3，改成直長的畫面 */
+  .game-screen {
+    aspect-ratio: auto;
+    height: calc(100vh - 92px);
+    height: calc(100dvh - 92px);
+    min-height: 440px;
+    padding: 10px;
+  }
+
+  /* 人物放在上半部，下半部留給對話框 */
+  .scene-viewport {
+    background-size: auto 68%;
+    background-position: center top;
+    background-color: #2d1b0e;
+  }
+
+  .location-badge { top: 8px; left: 8px; padding: 4px 10px; }
+  .back-btn { top: 8px; left: auto; right: 8px; }
+
+  /* 日期改成橫式，放在離開按鈕下面 */
+  .date-badge {
+    top: 52px;
+    right: 8px;
+    width: auto;
+    padding: 4px 8px;
+    writing-mode: horizontal-tb;
+    font-size: 13px;
+    letter-spacing: 1px;
+  }
+
+  /* 對話框固定在下方，高度跟著空間調整 */
+  .dialogue-box {
+    bottom: 8px;
+    width: calc(100% - 20px);
+    height: calc(32% - 16px);
+    padding: 12px 14px;
+    overflow-y: auto;
+  }
+  .dialogue-text { font-size: 17px; letter-spacing: 1px; }
+
+  /* 選項放在人物下半身的位置，不擋臉 */
+  .choice-box {
+    top: auto;
+    bottom: 33%;
+    left: 10px;
+    right: 10px;
+    gap: 8px;
+  }
+  .choice-btn { font-size: 15px; padding: 6px 10px; }
+
+  /* 音量和聲音按鈕並排，省下空間（覆蓋 sound.js 的位置設定） */
+  body > label { left: 12px !important; right: auto !important; bottom: 16px !important; }
+  body > button { right: 12px !important; bottom: 16px !important; }
+}
+
+/* 螢幕比較矮的手機：選項和對話框縮小一點，避免擋住臉 */
+@media (max-width: 600px) and (max-height: 640px) and (orientation: portrait) {
+  .scene-viewport { background-size: auto 72%; }
+  .dialogue-box { height: calc(28% - 10px); padding: 8px 12px; }
+  .dialogue-text { font-size: 15px; }
+  .choice-box { bottom: 29%; gap: 5px; }
+  .choice-btn { font-size: 13px; padding: 3px 8px; border-width: 3px; }
+}
